@@ -430,7 +430,9 @@ static RenderParams settings(OfxImageEffectHandle effect, LensCorrectorInstanceD
     p.enableVignette &= vig;
     p.edgeMode = 1;
     p.reconstruction = p.enableLens ? 2 : 0;
-    if (p.distortionModel != 0) {
+    if (p.distortionModel == 4) {
+        p.coordinateScale /= std::max(1.f, .5f * std::hypot(float(w - 1), float(h - 1)));
+    } else if (p.distortionModel != 0) {
         p.vignetteNormScale = 2.f * p.coordinateScale / std::max(1.f, std::hypot(float(w - 1), float(h - 1)));
         p.coordinateScale = std::hypot(1.5f, 1.f) * p.vignetteNormScale;
     }

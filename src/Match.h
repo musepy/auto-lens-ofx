@@ -1,5 +1,5 @@
 #pragma once
-#include "Database.h"
+#include "LCP.h"
 #include "Sony.h"
 #import <Foundation/Foundation.h>
 #import <ImageIO/ImageIO.h>
@@ -12,14 +12,20 @@ inline const char *tr(const char *english, const char *chinese) {
 }
 struct Match {
     RenderParams params;
-    std::string label = tr("Bypassed: unreadable or unsupported RAW", "未识别原片，已旁路");
+    std::string label = tr("Bypassed: unreadable or unsupported source", "未识别原片，已旁路");
 };
 static Match readPhoto(const std::string &path) {
     @autoreleasepool {
         NSString *s = [NSString stringWithUTF8String:path.c_str()];
         NSURL *url = [s hasPrefix:@"file:"] ? [NSURL URLWithString:s]
                                             : ([s isAbsolutePath] ? [NSURL fileURLWithPath:s] : nil);
-        if (!url.isFileURL || ![@[ @"arw", @"nef", @"dng" ] containsObject:url.pathExtension.lowercaseString])
+        NSString *ext = url.pathExtension.lowercaseString;
+        bool raw = [@[
+            @"arw", @"nef", @"nrw", @"dng", @"cr2", @"cr3", @"crw", @"orf", @"raf", @"rw2",
+            @"pef", @"srw", @"3fr", @"iiq", @"rwl", @"mos", @"mrw", @"srf", @"sr2", @"fff"
+        ] containsObject:ext];
+        if (!url.isFileURL ||
+            (!raw && ![@[ @"jpg", @"jpeg", @"tiff", @"tif", @"heic", @"heif", @"png" ] containsObject:ext]))
             return {};
         auto src = CGImageSourceCreateWithURL((__bridge CFURLRef)url, nullptr);
         if (!src)
@@ -37,19 +43,25 @@ static Match readPhoto(const std::string &path) {
         bool aps = [model isEqualToString:@"ILCE-6300"] || (eq > 1.35 * mm && eq < 1.7 * mm);
         bool ff = eq >= mm * .92 && eq <= mm * 1.08;
         Match m;
+        NSString *make = meta[@"{TIFF}"][@"Make"];
+        double crop = ff ? 1. : (eq > 0 ? eq / mm : (aps ? 1.5 : 0));
+        if (aps && [model hasPrefix:@"ILCE-"])
+            crop = 1.5;
+        bool local =
+            [make isKindOfClass:NSString.class] && lcp::lookup(make, model, lens, raw, mm, f, crop, m.params);
         bool embedded = false;
-        if ([url.pathExtension.lowercaseString isEqual:@"arw"]) {
+        if (!local && [ext isEqual:@"arw"]) {
             std::ifstream file(url.fileSystemRepresentation, std::ios::binary);
             RenderParams candidate;
             embedded = sony::embedded(file, candidate);
             if (embedded)
                 m.params = candidate;
         }
-        if (!embedded) {
+        if (!local && !embedded) {
             NSString *mount = [model hasPrefix:@"ILCE-"]
                                   ? @"Sony E"
                                   : ([model.uppercaseString hasPrefix:@"NIKON Z"] ? @"Nikon Z" : nil);
-            if (!mount || (!aps && !ff) ||
+            if (!raw || !mount || (!aps && !ff) ||
                 !profiles::lookup(profiles::database(), lens, mount, mm, f, aps, m.params)) {
                 m.label = std::string(tr("Bypassed: no match · ", "无匹配标定，已旁路 · ")) + lens.UTF8String;
                 return m;
@@ -58,8 +70,12 @@ static Match readPhoto(const std::string &path) {
         char info[160];
         snprintf(info, sizeof info, " · %g mm · f/%g · %s · %s%s", mm, f,
                  aps ? "APS-C" : (ff ? tr("Full frame", "全画幅") : "?"),
-                 embedded ? tr("Embedded", "机内数据") : "Lensfun",
-                 m.params.enableVignette ? "" : tr(" (distortion only)", "（仅畸变）"));
+                 local      ? "LCP"
+                 : embedded ? tr("Embedded", "机内数据")
+                            : "Lensfun",
+                 !m.params.enableLens      ? tr(" (vignetting only)", "（仅暗角）")
+                 : m.params.enableVignette ? ""
+                                           : tr(" (distortion only)", "（仅畸变）"));
         m.label = std::string(lens.UTF8String) + info;
         return m;
     }

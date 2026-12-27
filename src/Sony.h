@@ -1,3 +1,4 @@
+#include "RadialFit.h"
 #pragma once
 #include "RenderParams.h"
 #include <array>
@@ -36,33 +37,12 @@ inline bool samples(std::istream &file, uint32_t offset, uint16_t tag, Samples &
     file.seekg(e.value);
     return file.read((char *)data.data(), sizeof data) && data[0] >= 6 && data[0] <= 16;
 }
-// Fit radial powers r^2 ... r^(2N) with unit gain at the optical center.
 template <int N> std::array<double, N> fit(const Samples &s, bool exposure) {
-    double a[N][N + 1] = {};
-    for (int i = 1; i <= s[0]; i++) {
-        double x = std::pow((i - .5) / (s[0] - 1), 2);
-        double y = exposure ? std::exp2(.5 * std::expm1(std::log(2.) * s[i] / 8192.)) - 1 : s[i] / 16384.;
-        for (int j = 0; j < N; j++) {
-            for (int k = 0; k < N; k++)
-                a[j][k] += std::pow(x, j + k + 2);
-            a[j][N] += y * std::pow(x, j + 1);
-        }
-    }
-    std::array<double, N> result{};
-    for (int i = 0; i < N; i++) {
-        double pivot = a[i][i];
-        for (int k = i; k <= N; k++)
-            a[i][k] /= pivot;
-        for (int j = 0; j < N; j++)
-            if (i != j) {
-                double scale = a[j][i];
-                for (int k = i; k <= N; k++)
-                    a[j][k] -= scale * a[i][k];
-            }
-    }
-    for (int i = 0; i < N; i++)
-        result[i] = a[i][N];
-    return result;
+    return fitRadial<N>(s[0], [&](int i) {
+        return std::pair<double, double>{
+            std::pow((i - .5) / (s[0] - 1), 2),
+            exposure ? std::exp2(.5 * std::expm1(std::log(2.) * s[i] / 8192.)) - 1 : s[i] / 16384.};
+    });
 }
 inline bool embedded(std::istream &file, RenderParams &p) {
     uint32_t magic, root;

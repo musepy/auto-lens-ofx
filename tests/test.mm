@@ -5,6 +5,17 @@
 #include <sstream>
 int main(int argc, char **argv) {
     @autoreleasepool {
+        NSString *fixture = @"tests/fixture.lcp.xml";
+        auto header = lcp::header(fixture);
+        assert([lcp::names(header) containsObject:@"Alternate 25"]);
+        RenderParams calibration;
+        assert(lcp::evaluate(lcp::rows(fixture), 25, 4, 1, calibration));
+        assert(calibration.enableLens && calibration.enableVignette);
+        assert(std::abs(calibration.kr2 + .05 * 468 / 625) < 1e-6);
+        assert(std::abs(correctionmath::profileVignetteGain(1, 0, 1, calibration) -
+                        1 / (1 - .25 * 468 / 625)) < 1e-4);
+        assert(![lcp::matchKey(@"Example", @"Example 25", true)
+            isEqual:lcp::matchKey(@"Example", @"Example 25", false)]);
         auto rows = profiles::database();
         assert(rows.count > 0);
         RenderParams p;

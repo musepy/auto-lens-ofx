@@ -16,12 +16,15 @@
 
 首个公开预览版的插件使用本地临时签名，安装包没有开发者签名和 Apple 公证，macOS 可能阻止打开。下载页提供 SHA-256 校验值，也可以[自行编译](README.md#build-and-contribute)。如需手动安装，解压 [ZIP](https://github.com/musepy/auto-lens-ofx/releases/latest/download/AutoLens-macOS-arm64.zip)，将 `AutoLens.ofx.bundle` 放到 `/Library/OFX/Plugins/`。卸载时先退出达芬奇，再移走这个插件包。
 
-运行时无需 Lightroom、Python、ExifTool、额外配置文件或网络连接。插件按 macOS 的应用语言偏好显示中文或英文，其他语言回退到英文。
+**Lightroom Classic 16.1 适配**。如果本机默认位置装有 Lightroom Classic，插件会自动读取其镜头库。[16.1 全库检查](docs/compatibility.md)读取了 3,656 份 LCP，其中 3,264 份至少有一个唯一名称或别名。按每份配置的一组测试参数，2,207 份启用两项、1,373 份仅启用畸变、76 份仅启用暗角。这些是文件数，不能等同于逐镜头实拍验证。光心、鱼眼投影和对焦距离采用近似处理，校正结果可能与 Lightroom 不同。
+
+公开包不含 Adobe 配置。未安装 Lightroom 时，仍可使用机内数据和内置 Lensfun 库。无需 Python、ExifTool 或网络连接。插件按 macOS 的应用语言偏好显示中文或英文，其他语言回退到英文。
 
 ## 自动匹配规则
 
 | 原片 | 处理方式 |
 | --- | --- |
+| 本机 Lightroom 配置与厂商、镜头和 RAW 类型匹配 | 优先使用本机 LCP。JPEG、TIFF 等仅使用相匹配的非 RAW 配置 |
 | Sony ARW 包含有效的两组校正参数 | 优先从原片读取畸变、暗角数据 |
 | 其他带有完整 EXIF 的 ARW、NEF 或 DNG | 按机身系列、镜头名称、焦距和画幅匹配随包的 Lensfun 数据 |
 | 只有畸变标定 | 仅执行畸变校正，识别结果会标明 |
@@ -33,7 +36,7 @@
 
 ## 验证范围和限制
 
-公开版在 7 张 ARW 上验证过原片参数读取，并用这些参数对照过 CPU 和 Metal 测试图输出。
+公开版在 7 张 ARW 上验证过 16.1 本机 LCP 匹配和原片内嵌参数读取，并用这些参数对照过 CPU 和 Metal 测试图输出。
 
 | 镜头 | 已测焦段 |
 | --- | --- |
@@ -47,7 +50,7 @@
 
 ## 数据更新
 
-[REVISION](data/REVISION) 记录每个版本采用的 Lensfun 提交。[每日构建](https://github.com/musepy/auto-lens-ofx/actions/workflows/build.yml)会获取上游最新镜头库并重新打包。需要最新数据时，可登录 GitHub，打开最近一次成功的定时构建，在 Artifacts 中下载安装包。正式发布包使用固定快照，更新需要安装新版。
+[REVISION](data/REVISION) 记录每个版本采用的 Lensfun 提交。[每日构建](https://github.com/musepy/auto-lens-ofx/actions/workflows/build.yml)会获取上游最新镜头库并重新打包。需要最新数据时，可登录 GitHub，打开最近一次成功的定时构建，在 Artifacts 中下载安装包。发布包内置的 Lensfun 库使用固定快照。更新 Lightroom 后重启达芬奇，会重新索引本机 LCP。
 
 [贡献指南](CONTRIBUTING.md) · [更新日志](CHANGELOG.md) · [安全反馈](SECURITY.md)
 

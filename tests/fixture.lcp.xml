@@ -1,0 +1,14 @@
+<?xml version="1.0"?>
+<rdf:RDF xmlns:rdf="urn:test:rdf" xmlns:stCamera="urn:test:camera">
+  <stCamera:CameraProfiles><rdf:Seq>
+    <rdf:li>
+      <rdf:Description stCamera:Make="Example" stCamera:Lens="Example 25" stCamera:CameraRawProfile="True"
+        stCamera:FocalLength="25" stCamera:ApertureValue="4" stCamera:SensorFormatFactor="1">
+        <stCamera:AlternateLensNames><rdf:Seq><rdf:li>Alternate 25</rdf:li></rdf:Seq></stCamera:AlternateLensNames>
+        <stCamera:PerspectiveModel stCamera:RadialDistortParam1="-0.05">
+          <stCamera:VignetteModel stCamera:VignetteModelParam1="-0.25"/>
+        </stCamera:PerspectiveModel>
+      </rdf:Description>
+    </rdf:li>
+  </rdf:Seq></stCamera:CameraProfiles>
+</rdf:RDF>
