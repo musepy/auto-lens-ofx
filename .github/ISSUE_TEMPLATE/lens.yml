@@ -1,0 +1,17 @@
+name: Request lens support
+description: Suggest an EXIF alias or report missing calibration
+title: "[Lens] "
+body:
+  - type: input
+    id: model
+    attributes:
+      label: Exact EXIF LensModel string
+    validations:
+      required: true
+  - type: textarea
+    id: camera
+    attributes:
+      label: Body, mount, crop mode, focal length and format
+      description: Include a link to a Lensfun entry if available. Please do not upload private RAWs or proprietary profiles.
+    validations:
+      required: true

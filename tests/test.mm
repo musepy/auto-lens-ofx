@@ -1,0 +1,85 @@
+#include "AutoLens.mm"
+#import <Metal/Metal.h>
+#include <cassert>
+#include <fstream>
+#include <sstream>
+int main(int argc, char **argv) {
+    @autoreleasepool {
+        auto rows = profiles::database();
+        assert(rows.count > 0);
+        RenderParams p;
+        assert(profiles::lookup(rows, @"NIKKOR Z 35mm f/1.8 S", @"Nikon Z", 35, 4, false, p));
+        assert(p.enableLens && p.enableVignette);
+        assert(!profiles::lookup(rows, @"unknown", @"Sony E", 28, 4, false, p));
+        assert(!profiles::lookup(rows, @"E 28-75mm F2.8 A063", @"Sony E", 80, 4, false, p));
+        std::istringstream invalid("II*");
+        assert(!sony::embedded(invalid, p));
+        sony::Samples sample{16};
+        for (int i = 1; i <= 16; i++)
+            sample[i] = std::lround(-1000 * std::pow((i - .5) / 15, 2));
+        auto fit = sony::fit<3>(sample, false);
+        assert(std::abs(fit[0] + 1000. / 16384) < .001);
+        printf("Loaded %lu profiles. Matching, bypass and radial fit passed.\n", (unsigned long)rows.count);
+
+        auto dev = MTLCreateSystemDefaultDevice();
+        if (!dev) {
+            puts("Metal device unavailable, skipping GPU parity.");
+            return 0;
+        }
+        auto q = [dev newCommandQueue];
+        assert(q);
+        const int w = 151, h = 101, n = w * h * 4;
+        std::vector<float> in(n), out(n);
+        for (int i = 0; i < n; i++)
+            in[i] = (i % 4 == 3) ? 1 : 0.24 + 0.001 * (i % 107);
+        auto src = [dev newBufferWithBytes:in.data() length:n * 4 options:MTLResourceStorageModeShared];
+        auto dst = [dev newBufferWithLength:n * 4 options:MTLResourceStorageModeShared];
+        auto check = [&](Match m) {
+            RenderParams p = m.params;
+            p.width = w;
+            p.height = h;
+            p.srcStrideFloats = p.dstStrideFloats = 4 * w;
+            p.inputTransfer = 1;
+            p.edgeMode = 1;
+            p.reconstruction = p.enableLens ? 2 : 0;
+            if (p.vignetteModel == 1) {
+                p.coordinateScale = 2.f / (h - 1);
+                p.vignetteNormScale = 2.f / std::hypot(w - 1, h - 1);
+            }
+            if (p.enableLens)
+                p.imageScale = correctionmath::estimateAutoScale(p, w, h);
+            renderCPU(in.data(), out.data(), w, h, 4, {0, 0, w, h}, p, nullptr);
+            RunMetalKernel((__bridge void *)q, (__bridge void *)src, (__bridge void *)dst, &p, nullptr, 0);
+            auto barrier = [q commandBuffer];
+            [barrier commit];
+            [barrier waitUntilCompleted];
+            float error = 0;
+            for (int i = 0; i < n; i++) {
+                auto y = ((float *)dst.contents)[i];
+                assert(std::isfinite(y) && std::isfinite(out[i]));
+                if (!p.enableLens)
+                    assert(y == in[i] && out[i] == in[i]);
+                error = std::max(error, std::abs(y - out[i]));
+            }
+            printf("%s err %g\n", m.label.c_str(), error);
+            fflush(stdout);
+            assert(error < .002);
+        };
+        PhotoCache c;
+        check(c.get(""));
+        check(c.get("/missing.arw"));
+        Match known;
+        known.label = "Lensfun test";
+        assert(profiles::lookup(rows, @"E 28-75mm F2.8 A063", @"Sony E", 42, 4, false, known.params));
+        known.params.vignetteNormScale = 2.f / std::hypot(w - 1, h - 1);
+        known.params.coordinateScale = 2.f / (h - 1);
+        check(known);
+        for (int i = 1; i < argc; i++) {
+            auto m = c.get(argv[i]);
+            printf("%s\n", m.label.c_str());
+            assert(m.params.enableLens && m.params.enableVignette);
+            check(m);
+            assert(!c.get("").params.enableLens);
+        }
+    }
+}

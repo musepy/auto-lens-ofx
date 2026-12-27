@@ -1,0 +1,21 @@
+name: Report a correction problem
+description: A wrong match, a bypass, a render issue or a crash
+title: "[Bug] "
+body:
+  - type: input
+    id: versions
+    attributes:
+      label: Auto Lens, Resolve, macOS and chip versions
+    validations:
+      required: true
+  - type: textarea
+    id: capture
+    attributes:
+      label: Camera, lens, focal length, aperture and RAW format
+      description: Include the Show detected lens result, input gamma and any upstream corrections. Omit file paths, serial numbers, GPS and personal photos.
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps, expected output and actual output
+    validations:
+      required: true

@@ -1,0 +1,16 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="380" viewBox="0 0 1200 380">
+<title>Auto Lens — barrel distortion and falloff compared with a corrected grid. Diagram.</title>
+<defs>
+<radialGradient id="fall" r=".65"><stop stop-color="#344856"/><stop offset="1" stop-color="#080c11"/></radialGradient>
+<pattern id="grid" width="64" height="58" patternUnits="userSpaceOnUse"><path d="M0 58V0H64" stroke="#99b4c6" stroke-width="2" fill="none"/></pattern>
+<g id="marker" fill="none" stroke="#6df8bc" stroke-width="2"><circle r="58"/><circle r="5" fill="#6df8bc"/><path d="M-75 0h32m86 0h32M0 -75v32m0 86v32"/></g>
+</defs>
+<rect width="1200" height="380" rx="22" fill="#0d141b"/>
+<g font-family="Helvetica,Arial,sans-serif" font-size="21" font-weight="bold" letter-spacing="2"><text x="56" y="47" fill="#c0cfdb">01　RAW</text><text x="632" y="47" fill="#6df8bc">02　AUTO LENS</text></g>
+<g transform="translate(56 68)">
+<rect width="512" height="290" fill="url(#fall)"/>
+<g stroke="#869eae" stroke-width="1.1" fill="none"><path d="M40 0Q-24 145 40 290 M88 0Q40 145 88 290 M143 0Q111 145 143 290 M199 0Q183 145 199 290 M256 0V290 M313 0Q329 145 313 290 M369 0Q401 145 369 290 M424 0Q472 145 424 290 M472 0Q536 145 472 290 M0 34Q256 -26 512 34 M0 77Q256 35 512 77 M0 122Q256 108 512 122 M0 168Q256 182 512 168 M0 213Q256 255 512 213 M0 256Q256 316 512 256"/></g>
+<use href="#marker" x="256" y="145"/>
+</g>
+<g transform="translate(632 68)"><rect width="512" height="290" fill="#344856"/><rect width="512" height="290" fill="url(#grid)"/><use href="#marker" x="256" y="145"/></g>
+</svg>
