@@ -23,8 +23,12 @@ inline Triple interpolate(const Curve &rows, double x) {
         result[i] += (b->second[i] - result[i]) * (x - a->first) / (b->first - a->first);
     return result;
 }
+// Cameras and databases disagree on spacing ("28 - 70mm" vs "28-70mm") and "f/2.8" vs "F2.8".
 inline NSString *key(NSString *lens) {
-    return [[lens lowercaseString] stringByReplacingOccurrencesOfString:@"f/" withString:@"f"];
+    NSString *s = [[lens lowercaseString] stringByReplacingOccurrencesOfString:@"f/" withString:@"f"];
+    s = [s stringByReplacingOccurrencesOfString:@"\u2013" withString:@"-"];
+    return [[s componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]
+        componentsJoinedByString:@""];
 }
 inline NSArray *database() {
     static NSArray *rows = []() -> NSArray * {

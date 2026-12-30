@@ -329,7 +329,9 @@ inline float estimateAutoScale(const RenderParams& input, int width, int height)
     for (float px : {0.0f, float(width - 1)})
         for (float py : {0.0f, float(height - 1)})
             maxR = std::max(maxR, std::hypot(px - cx, py - cy));
-    for (int pass = 0; pass < 3; ++pass) {
+    // How far outside the frame the worst border point falls when zoomed in by this much.
+    auto requiredAt = [&](float zoom) {
+        p.imageScale = p.distortionDirection == 0 ? input.imageScale * zoom : input.imageScale / zoom;
         float required = 1.0f;
         for (int i = 0; i <= 64; ++i) {
             const float t = i / 64.0f;
@@ -350,11 +352,22 @@ inline float estimateAutoScale(const RenderParams& input, int width, int height)
                 }
             }
         }
-        if (required <= 1.00001f) break;
-        if (p.distortionDirection == 0) p.imageScale *= required * 1.001f;
-        else p.imageScale /= required * 1.001f;
+        return required;
+    };
+    // Less than half a pixel of an 8K frame: not a gap worth cropping for.
+    constexpr float tolerance = 1.0001f;
+    float low = 1.0f, high = 1.0f;
+    if (requiredAt(1.0f) > tolerance) {
+        do {
+            low = high;
+            high *= 1.05f;
+        } while (high < 8.0f && requiredAt(high) > tolerance);
+        for (int i = 0; i < 16; ++i) {
+            const float middle = 0.5f * (low + high);
+            (requiredAt(middle) > tolerance ? low : high) = middle;
+        }
     }
-    return p.imageScale / std::max(input.imageScale, 1.0e-6f);
+    return p.distortionDirection == 0 ? high : 1.0f / high;
 }
 
 inline float vignetteGain(float r2, float k0, float k1, float k2,

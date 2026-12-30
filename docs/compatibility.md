@@ -8,6 +8,8 @@ local installation at the default macOS path.
 /Applications/Adobe Lightroom Classic/Adobe Lightroom Classic.app/Contents/Resources/LensProfiles/1.0
 ```
 
+The shared and per-user Camera Raw folders are searched next, each on its own.
+
 On the first look-up, Auto Lens indexes the manufacturer, lens names, alternate
 names and RAW flag. An explicit version suffix breaks ties only for the same
 normalized design. Ambiguous records are skipped. Lens matching requires

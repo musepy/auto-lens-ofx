@@ -23,6 +23,35 @@ int main(int argc, char **argv) {
         assert(p.enableLens && p.enableVignette);
         assert(!profiles::lookup(rows, @"unknown", @"Sony E", 28, 4, false, p));
         assert(!profiles::lookup(rows, @"E 28-75mm F2.8 A063", @"Sony E", 80, 4, false, p));
+        // The camera writes "28 - 70mm", Lensfun lists "28-70mm".
+        assert(profiles::lookup(rows, @"28 - 70mm F2.8 DG DN | Contemporary 021", @"Leica L", 70, 2.8, false, p));
+        assert([mountFor(@"Panasonic", @"DC-S5M2") isEqual:@"Leica L"]);
+        assert(!mountFor(@"Panasonic", @"DC-GH5"));
+        auto entry = [](NSString *make, NSArray *paths) {
+            return @{lcp::matchKey(make, @"Shared 50", true) : [NSSet setWithArray:paths]};
+        };
+        auto find = [](NSArray *indexes, bool lMount) {
+            return lcp::find(indexes, @"Panasonic", @"DC-S5M2", @"Shared 50", true, lMount);
+        };
+        NSDictionary *first = entry(@"SIGMA", @[ @"/first.lcp" ]), *second = entry(@"SIGMA", @[ @"/second.lcp" ]);
+        assert([find(@[ first, second ], true) isEqual:@"/first.lcp"]);
+        assert([find(@[ @{}, second ], true) isEqual:@"/second.lcp"]);
+        assert(!find(@[ first ], false));
+        assert(!find(@[ entry(@"Panasonic", @[ @"/a.lcp", @"/b.lcp" ]), first ], true));
+        // Tag 0x0119 as written by a DC-S5M2 with the Sigma 28-70mm at 63 mm.
+        const int16_t recipe[16] = {-2748, 8456, 84,  489, -461, -1330, 42,    26369,
+                                    -1005, 204,  346, 142, 3606, 704,   31178, -28850};
+        std::string rw2("IIU\0\x08\0\0\0\x01\0\x19\x01\x07\0\x20\0\0\0\x16\0\0\0", 22);
+        rw2.append((const char *)recipe, sizeof recipe);
+        std::istringstream lumix(rw2);
+        RenderParams own;
+        assert(panasonic::embedded(lumix, own) && own.enableLens);
+        assert(std::abs(own.kr3 - .95941) < 1e-4);
+        assert(std::abs(own.kr0 + own.kr1 + own.kr2 + own.kr3 - 1) < 1e-3);
+        assert(std::abs(correctionmath::estimateAutoScale(own, 6000, 4000) - 1) < 1e-3);
+        rw2[40] ^= 1;
+        std::istringstream damaged(rw2);
+        assert(!panasonic::embedded(damaged, own));
         std::istringstream invalid("II*");
         assert(!sony::embedded(invalid, p));
         sony::Samples sample{16};
@@ -84,6 +113,9 @@ int main(int argc, char **argv) {
         assert(profiles::lookup(rows, @"E 28-75mm F2.8 A063", @"Sony E", 42, 4, false, known.params));
         known.params.vignetteNormScale = 2.f / std::hypot(w - 1, h - 1);
         known.params.coordinateScale = 2.f / (h - 1);
+        check(known);
+        known.label = "Half vignetting";
+        known.params.vignetteStrength = .5f;
         check(known);
         for (int i = 1; i < argc; i++) {
             auto m = c.get(argv[i]);

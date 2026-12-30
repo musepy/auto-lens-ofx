@@ -18,6 +18,7 @@ test: all
 	mkdir -p build/Resources
 	cp data/profiles.json build/Resources/
 	build/bin/test
+	$(CXX) $(FLAGS) tests/audit.mm -framework Foundation -o build/bin/audit
 
 package: test
 	tmp=$$(mktemp -d); trap 'rm -rf "$$tmp"' EXIT; \

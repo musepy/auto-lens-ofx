@@ -2,8 +2,8 @@
 #include <cstdio>
 int main(int argc, char **argv) {
     @autoreleasepool {
-        NSString *root = argc > 1 ? @(argv[1]) : lcp::root();
-        auto index = lcp::indexAt(root);
+        NSString *root = argc > 1 ? @(argv[1]) : lcp::roots().firstObject;
+        auto index = lcp::indexAt(root, [NSMutableSet set]);
         int unique = 0;
         int total = 0, read = 0, indexed = 0, both = 0, dist = 0, vig = 0, noMatch = 0;
         for (NSString *file in [NSFileManager.defaultManager enumeratorAtPath:root])

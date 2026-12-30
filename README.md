@@ -20,7 +20,7 @@
 
 The public preview is **ad-hoc signed and not Apple-notarized**. macOS may block the unsigned installer. Verify the release checksums or build from source if needed. For manual installation, extract the [ZIP](https://github.com/musepy/auto-lens-ofx/releases/latest/download/AutoLens-macOS-arm64.zip) and put `AutoLens.ofx.bundle` in `/Library/OFX/Plugins/`. Quit Resolve and remove only this bundle to uninstall.
 
-**Lightroom Classic 16.1 compatibility.** If installed in the default location, Auto Lens automatically indexes the local library. [The 16.1 audit](docs/compatibility.md) read all 3,656 LCP files. Some records have ambiguous names or only one correction. The package does not contain Adobe profiles or reproduce Adobe’s renderer.
+**Lightroom Classic 16.1 compatibility.** If installed in the default location, Auto Lens automatically indexes the local library. It then searches the shared and per-user Camera Raw folders. [The 16.1 audit](docs/compatibility.md) read all 3,656 LCP files. Some records have ambiguous names or only one correction. The package does not contain Adobe profiles or reproduce Adobe’s renderer.
 
 Without Lightroom, embedded Sony metadata and the bundled Lensfun database work offline. No Python, ExifTool, profile download or account is required at runtime. The plug-in makes no network requests. English is the fallback language. Chinese is selected for a Chinese macOS application language preference.
 
@@ -30,11 +30,12 @@ Without Lightroom, embedded Sony metadata and the bundled Lensfun database work 
 | --- | --- |
 | Local LCP with a matching manufacturer, lens and RAW status | Use the installed profile first. Rendered JPEGs and TIFFs require a matching non-RAW profile. |
 | Sony ARW with usable distortion and shading samples | Read both curves from the original file, including the capture-specific crop. |
-| Other supported ARW, NEF or DNG with complete EXIF | Match the bundled Lensfun data by camera family, lens name, focal range and crop. Interpolate available samples. |
+| RW2 or RWL with in-camera distortion correction | Use the camera’s geometry from the original file. Take vignetting from the LCP or Lensfun match. |
+| Other supported ARW, NEF, RW2, RWL or DNG with complete EXIF | Match the bundled Lensfun data by camera family, lens name, focal range and crop. Interpolate available samples. |
 | Missing shading data | Apply geometry only and report **distortion only**. |
 | Ambiguous model, offline source or missing host path | Pass through unchanged. Never reuse another photo’s match. |
 
-The release includes [Sony E and Nikon Z records](data/profiles.json). A database entry does not guarantee that every body writes a matching EXIF name. First-public-preview data includes 311 mount/profile combinations, 188 with shading samples. The embedded Sony path also works for compatible lenses missing from that list.
+The release includes [Sony E, Nikon Z and L-mount records](data/profiles.json). A database entry does not guarantee that every body writes a matching EXIF name. The data includes 383 mount/profile combinations, 231 with shading samples. The embedded Sony path also works for compatible lenses missing from that list.
 
 **Check the input gamma once per workflow.** It defaults to DaVinci Intermediate. Select the transfer function entering this node. Use separate **Distortion** and **Vignetting** toggles if the RAW decoder has already applied one correction. Use the original 3:2 or 2:3 frame where possible. A shared timeline with baked-in bars or a cropped export can change the optical center.
 

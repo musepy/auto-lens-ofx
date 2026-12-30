@@ -60,6 +60,7 @@ struct RenderParams {
     float planeR0, planeR1, planeR2, planeR3;
     float planeB0, planeB1, planeB2, planeB3;
     float planeRP1, planeRP2, planeBP1, planeBP2;
+    float vignetteStrength;
 };
 
 static inline float4 bilinearSample(device const float* src, float sx, float sy,
@@ -497,6 +498,8 @@ static inline float encodeTransfer(float l, int transfer) {
     return l;
 }
 
+// Resamples the encoded image, then applies the lens gain in linear light. Resampling linear
+// values instead lets bright edges ring into dark detail, which looks like extra noise.
 static inline float sampleVignetted(device const float* src, float sx, float sy,
                                     int width, int height, int stride, int edgeMode,
                                     int channel, float cx, float cy, float maxRadius,
@@ -504,38 +507,20 @@ static inline float sampleVignetted(device const float* src, float sx, float sy,
                                     device const float* gainMap) {
     if (edgeMode == 0 && (sx < 0.0f || sx > float(width - 1) || sy < 0.0f || sy > float(height - 1)))
         return 0.0f;
-    int mode = clamp(p.reconstruction, 0, 2);
-    int radius = mode == 2 ? 3 : (mode == 1 ? 2 : 1), count = radius * 2;
-    int firstX = int(floor(sx)) - radius + 1;
-    int firstY = int(floor(sy)) - radius + 1;
-    float sumX = 0.0f, sumY = 0.0f, linear = 0.0f;
-    for (int i = 0; i < count; ++i) sumX += reconstructionWeight(sx - float(firstX + i), mode);
-    for (int j = 0; j < count; ++j) sumY += reconstructionWeight(sy - float(firstY + j), mode);
-    for (int j = 0; j < count; ++j) {
-        float wy = reconstructionWeight(sy - float(firstY + j), mode);
-        int py = reconstructionIndex(firstY + j, height, edgeMode);
-        for (int i = 0; i < count; ++i) {
-            float wx = reconstructionWeight(sx - float(firstX + i), mode);
-            int px = reconstructionIndex(firstX + i, width, edgeMode);
-            float2 d = float2(float(px) - cx, float(py) - cy);
-            float gain;
-            if (p.vignetteModel == 2) {
-                float r2 = dot(d, d) / max(maxRadius * maxRadius, 1.0e-6f);
-                gain = dngGainMapGain(gainMap, float(px), float(py), channel, width, height, p) *
-                       vignetteGain(r2, p);
-            }
-            else if (p.vignetteModel == 1) {
-                float r2 = dot(d, d) * p.vignetteNormScale * p.vignetteNormScale;
-                gain = 1.0f / max(1.0f + r2 * (p.k0 + r2 * (p.k1 + r2 * p.k2)), 1.0e-6f);
-            } else
-                gain = vignetteGain(dot(d, d) / (maxRadius * maxRadius), p);
-            float encoded = src[py * stride + px * 4 + channel];
-            linear += wx * wy * decodeTransfer(encoded, p.inputTransfer) *
-                      strengthGain(gain, p.strength);
-        }
+    float encoded = reconstructedChannel(src, sx, sy, width, height, stride, channel, p);
+    float2 d = float2(sx - cx, sy - cy);
+    float gain;
+    if (p.vignetteModel == 2) {
+        float r2 = dot(d, d) / max(maxRadius * maxRadius, 1.0e-6f);
+        gain = dngGainMapGain(gainMap, sx, sy, channel, width, height, p) * vignetteGain(r2, p);
+    } else if (p.vignetteModel == 1) {
+        float r2 = dot(d, d) * p.vignetteNormScale * p.vignetteNormScale;
+        gain = 1.0f / max(1.0f + r2 * (p.k0 + r2 * (p.k1 + r2 * p.k2)), 1.0e-6f);
+    } else {
+        gain = vignetteGain(dot(d, d) / (maxRadius * maxRadius), p);
     }
-    float normalization = sumX * sumY;
-    linear = abs(normalization) > 1.0e-8f ? linear / normalization : 0.0f;
+    float linear = decodeTransfer(encoded, p.inputTransfer) *
+                   strengthGain(gain, p.strength * p.vignetteStrength);
     return encodeTransfer(linear, p.inputTransfer);
 }
 
