@@ -74,11 +74,13 @@ struct RenderParams {
     float planeB0 = 0.0f, planeB1 = 0.0f, planeB2 = 0.0f, planeB3 = 1.0f;
     float planeRP1 = 0.0f, planeRP2 = 0.0f;
     float planeBP1 = 0.0f, planeBP2 = 0.0f;
+
+    float vignetteStrength = 1.0f; // share of the vignetting correction, in stops
 };
 
 static_assert(std::is_standard_layout<RenderParams>::value,
               "Metal parameters must remain standard-layout");
-static_assert(sizeof(RenderParams) == 336,
+static_assert(sizeof(RenderParams) == 340,
               "Update the MSL RenderParams declaration when this layout changes");
 
 inline void disableIdentityTransforms(RenderParams& p) {

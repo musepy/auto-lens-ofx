@@ -19,7 +19,7 @@ def generate(db):
         for lens in ET.parse(file).findall("lens"):
             if lens.findtext("type", "rectilinear") != "rectilinear":
                 continue
-            mounts = {x.text for x in lens.findall("mount")} & {"Sony E", "Nikon Z"}
+            mounts = {x.text for x in lens.findall("mount")} & {"Sony E", "Nikon Z", "Leica L"}
             if not mounts:
                 continue
             crop = float(lens.findtext("cropfactor", "0"))

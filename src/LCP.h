@@ -4,9 +4,15 @@
 #import <Foundation/Foundation.h>
 
 namespace lcp {
-inline NSString *root() {
-    return @"/Applications/Adobe Lightroom Classic/Adobe Lightroom "
-           @"Classic.app/Contents/Resources/LensProfiles/1.0";
+// Searched in order. Lightroom Classic stays first so existing matches do not change.
+inline NSArray *roots() {
+    return @[
+        (@"/Applications/Adobe Lightroom Classic/Adobe Lightroom "
+         @"Classic.app/Contents/Resources/LensProfiles/1.0"),
+        @"/Library/Application Support/Adobe/CameraRaw/LensProfiles/1.0",
+        [NSHomeDirectory()
+            stringByAppendingPathComponent:@"Library/Application Support/Adobe/CameraRaw/LensProfiles/1.0"]
+    ];
 }
 inline NSXMLElement *child(NSXMLElement *n, NSString *tag) { return [n elementsForName:tag].firstObject; }
 inline NSXMLElement *unwrap(NSXMLElement *n) { return child(n, @"rdf:Description") ?: n; }
@@ -24,11 +30,7 @@ inline NSArray *rows(NSString *path) {
     return [doc nodesForXPath:@"//*[local-name()='CameraProfiles']/*[local-name()='Seq']/*[local-name()='li']"
                         error:nil];
 }
-inline NSString *normalize(NSString *s) {
-    return [[profiles::key(s)
-        componentsSeparatedByCharactersInSet:NSCharacterSet.whitespaceAndNewlineCharacterSet]
-        componentsJoinedByString:@""];
-}
+inline NSString *normalize(NSString *s) { return profiles::key(s); }
 inline NSString *makeKey(NSString *s) {
     return [normalize(s) stringByReplacingOccurrencesOfString:@"corporation" withString:@""];
 }
@@ -76,12 +78,16 @@ inline NSXMLElement *header(NSString *path) {
     NSXMLElement *x = [[NSXMLElement alloc] initWithXMLString:xml error:nil];
     return unwrap(child(x, @"rdf:li")) ?: unwrap(rows(path).firstObject);
 }
-inline NSDictionary *indexAt(NSString *folder) {
+// Skips file names already indexed from an earlier folder.
+inline NSDictionary *indexAt(NSString *folder, NSMutableSet *seen) {
     NSMutableDictionary *index = [NSMutableDictionary dictionary];
+    NSMutableSet *indexed = [NSMutableSet set];
     for (NSString *file in [NSFileManager.defaultManager enumeratorAtPath:folder])
         @autoreleasepool {
-            if (![file.pathExtension.lowercaseString isEqual:@"lcp"])
+            if (![file.pathExtension.lowercaseString isEqual:@"lcp"] ||
+                [seen containsObject:file.lastPathComponent])
                 continue;
+            [indexed addObject:file.lastPathComponent];
             NSString *path = [folder stringByAppendingPathComponent:file];
             NSXMLElement *r = header(path);
             NSString *make = field(r, @"Make");
@@ -94,7 +100,16 @@ inline NSDictionary *indexAt(NSString *folder) {
                 [index[k] addObject:path];
             }
         }
+    [seen unionSet:indexed];
     return index;
+}
+// One index per folder: merging them could make a unique match ambiguous.
+inline NSArray *indexAll(NSArray *folders) {
+    NSMutableArray *indexes = [NSMutableArray array];
+    NSMutableSet *seen = [NSMutableSet set];
+    for (NSString *folder in folders)
+        [indexes addObject:indexAt(folder, seen)];
+    return indexes;
 }
 inline double transmission(const std::map<double, double> &knots, double r) {
     auto hi = knots.lower_bound(r);
@@ -272,11 +287,28 @@ inline NSString *selectProfile(NSSet *paths, NSString *camera) {
     }
     return winner;
 }
-inline bool lookup(NSString *make, NSString *camera, NSString *lens, bool raw, double mm, double aperture,
-                   double crop, RenderParams &p) {
-    static NSDictionary *index = indexAt(root());
-    NSSet *paths = index[matchKey(make, lens, raw)];
-    NSString *path = selectProfile(paths, camera);
+// Adobe files an L-mount lens under the brand of the camera it was measured on.
+inline NSArray *makesToTry(NSString *make, bool lMount) {
+    NSMutableOrderedSet *makes = [NSMutableOrderedSet orderedSetWithObject:makeKey(make)];
+    if (lMount)
+        [makes addObjectsFromArray:@[ @"sigma", @"panasonic", @"leicacameraag" ]];
+    return makes.array;
+}
+// The first folder and brand that know the lens decide. Ambiguity there is not resolved elsewhere.
+inline NSString *find(NSArray *indexes, NSString *make, NSString *camera, NSString *lens, bool raw,
+                      bool lMount) {
+    for (NSDictionary *index in indexes)
+        for (NSString *brand in makesToTry(make, lMount)) {
+            NSSet *paths = index[matchKey(brand, lens, raw)];
+            if (paths.count)
+                return selectProfile(paths, camera);
+        }
+    return nil;
+}
+inline bool lookup(NSString *make, NSString *camera, NSString *lens, bool raw, bool lMount, double mm,
+                   double aperture, double crop, RenderParams &p) {
+    static NSArray *indexes = indexAll(roots());
+    NSString *path = find(indexes, make, camera, lens, raw, lMount);
     if (!path)
         return false;
     RenderParams candidate;

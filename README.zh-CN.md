@@ -16,7 +16,7 @@
 
 首个公开预览版的插件使用本地临时签名，安装包没有开发者签名和 Apple 公证，macOS 可能阻止打开。下载页提供 SHA-256 校验值，也可以[自行编译](README.md#build-and-contribute)。如需手动安装，解压 [ZIP](https://github.com/musepy/auto-lens-ofx/releases/latest/download/AutoLens-macOS-arm64.zip)，将 `AutoLens.ofx.bundle` 放到 `/Library/OFX/Plugins/`。卸载时先退出达芬奇，再移走这个插件包。
 
-**Lightroom Classic 16.1 适配**。如果本机默认位置装有 Lightroom Classic，插件会自动读取其镜头库。[16.1 全库检查](docs/compatibility.md)读取了 3,656 份 LCP，其中 3,264 份至少有一个唯一名称或别名。按每份配置的一组测试参数，2,207 份启用两项、1,373 份仅启用畸变、76 份仅启用暗角。这些是文件数，不能等同于逐镜头实拍验证。光心、鱼眼投影和对焦距离采用近似处理，校正结果可能与 Lightroom 不同。
+**Lightroom Classic 16.1 适配**。如果本机默认位置装有 Lightroom Classic，插件会自动读取其镜头库，之后再查找 Camera Raw 的共享和用户配置目录。[16.1 全库检查](docs/compatibility.md)读取了 3,656 份 LCP，其中 3,264 份至少有一个唯一名称或别名。按每份配置的一组测试参数，2,207 份启用两项、1,373 份仅启用畸变、76 份仅启用暗角。这些是文件数，不能等同于逐镜头实拍验证。光心、鱼眼投影和对焦距离采用近似处理，校正结果可能与 Lightroom 不同。
 
 公开包不含 Adobe 配置。未安装 Lightroom 时，仍可使用机内数据和内置 Lensfun 库。无需 Python、ExifTool 或网络连接。插件按 macOS 的应用语言偏好显示中文或英文，其他语言回退到英文。
 
@@ -26,11 +26,12 @@
 | --- | --- |
 | 本机 Lightroom 配置与厂商、镜头和 RAW 类型匹配 | 优先使用本机 LCP。JPEG、TIFF 等仅使用相匹配的非 RAW 配置 |
 | Sony ARW 包含有效的两组校正参数 | 优先从原片读取畸变、暗角数据 |
-| 其他带有完整 EXIF 的 ARW、NEF 或 DNG | 按机身系列、镜头名称、焦距和画幅匹配随包的 Lensfun 数据 |
+| RW2、RWL 包含机内畸变校正 | 从原片读取机内几何参数，暗角取自匹配到的 LCP 或 Lensfun |
+| 其他带有完整 EXIF 的 ARW、NEF、RW2、RWL 或 DNG | 按机身系列、镜头名称、焦距和画幅匹配随包的 Lensfun 数据 |
 | 只有畸变标定 | 仅执行畸变校正，识别结果会标明 |
 | 文件离线、路径缺失或匹配不唯一 | 保留原图，不沿用上一张的参数 |
 
-首版有 311 条 Sony E、Nikon Z 镜头与卡口记录，其中 188 条有暗角标定。实际匹配取决于机身写入的 EXIF 名称。部分不在库里的 Sony 镜头也能从 ARW 直接读取校正曲线。
+内置 383 条 Sony E、Nikon Z、L 卡口镜头与卡口记录，其中 231 条有暗角标定。实际匹配取决于机身写入的 EXIF 名称。部分不在库里的 Sony 镜头也能从 ARW 直接读取校正曲线。
 
 **输入伽马**默认 DaVinci Intermediate。请按该节点实际接收的曲线设置一次。若上游已校正暗角或畸变，请关闭相应开关。建议用未裁切的 3:2 或 2:3 画面，黑边或重新构图可能造成光心偏移。
 

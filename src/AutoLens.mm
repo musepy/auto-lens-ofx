@@ -28,7 +28,7 @@
 #define kPluginVersionMinor 0
 struct LensCorrectorInstanceData {
     OfxImageClipHandle sourceClip, outputClip;
-    OfxParamHandle master, lens, vignette, gamma;
+    OfxParamHandle master, lens, vignette, vignetteAmount, gamma;
     PhotoCache cache;
 };
 #ifndef kOfxImageEffectPropCPURenderSupported
@@ -86,6 +86,22 @@ static void defineBoolParam(OfxParamSetHandle paramSet, const char *name, const 
     if (parentGroup) {
         gPropSuite->propSetString(props, kOfxParamPropParent, 0, parentGroup);
     }
+}
+
+static void definePercentParam(OfxParamSetHandle paramSet, const char *name, const char *label, double defaultVal) {
+    OfxPropertySetHandle props;
+    gParamSuite->paramDefine(paramSet, kOfxParamTypeDouble, name, &props);
+    gPropSuite->propSetString(props, kOfxParamPropDoubleType, 0, kOfxParamDoubleTypePlain);
+    gPropSuite->propSetString(props, kOfxPropLabel, 0, label);
+    gPropSuite->propSetDouble(props, kOfxParamPropDefault, 0, defaultVal);
+    gPropSuite->propSetDouble(props, kOfxParamPropMin, 0, 0);
+    gPropSuite->propSetDouble(props, kOfxParamPropMax, 0, 100);
+    gPropSuite->propSetDouble(props, kOfxParamPropDisplayMin, 0, 0);
+    gPropSuite->propSetDouble(props, kOfxParamPropDisplayMax, 0, 100);
+    gPropSuite->propSetDouble(props, kOfxParamPropIncrement, 0, 1);
+    gPropSuite->propSetInt(props, kOfxParamPropDigits, 0, 0);
+    gPropSuite->propSetInt(props, kOfxParamPropAnimates, 0, 0);
+    gPropSuite->propSetInt(props, kOfxParamPropPersistent, 0, 1);
 }
 
 static void definePushButtonParam(OfxParamSetHandle paramSet, const char *name, const char *label,
@@ -168,19 +184,19 @@ static inline float sampleChannel(const float *src, float sx, float sy, int widt
                              [&](int px, int py) { return src[py * srcStride + px * nComps + ch]; });
 }
 
+// Mirrors sampleVignetted in MetalKernel.mm: resample encoded, apply the gain in linear light.
 static inline float sampleChannelVignette(const float *src, float sx, float sy, int width, int height,
                                           int srcStride, int nComps, int ch, int edgeMode, float cx, float cy,
                                           float maxR, const RenderParams &p, const float *gainMap) {
-    const float linear =
-        reconstructSample(sx, sy, width, height, edgeMode, p.reconstruction, [&](int px, int py) {
-            const float encoded = src[py * srcStride + px * nComps + ch];
-            float gain = correctionmath::profileVignetteGain(px - cx, py - cy, maxR, p);
-            if (p.vignetteModel == 2)
-                gain *= correctionmath::dngGainMapGain(float(px), float(py), width, height, ch, p, gainMap);
-            gain = correctionmath::strengthGain(gain, p.strength);
-            return correctionmath::decode(encoded, p.inputTransfer) * gain;
-        });
-    return correctionmath::encode(linear, p.inputTransfer);
+    if (edgeMode == 0 && (sx < 0.0f || sx > float(width - 1) || sy < 0.0f || sy > float(height - 1)))
+        return 0.0f;
+    const float encoded =
+        sampleChannel(src, sx, sy, width, height, srcStride, nComps, ch, edgeMode, p.reconstruction);
+    float gain = correctionmath::profileVignetteGain(sx - cx, sy - cy, maxR, p);
+    if (p.vignetteModel == 2)
+        gain *= correctionmath::dngGainMapGain(sx, sy, width, height, ch, p, gainMap);
+    gain = correctionmath::strengthGain(gain, p.strength * p.vignetteStrength);
+    return correctionmath::encode(correctionmath::decode(encoded, p.inputTransfer) * gain, p.inputTransfer);
 }
 
 static void renderCPU(const float *srcPixels, float *dstPixels, int width, int height, int nComps,
@@ -340,6 +356,7 @@ static OfxStatus actionDescribeInContext(OfxImageEffectHandle effect, OfxPropert
     defineBoolParam(paramSet, "automatic", tr("Auto correction", "自动校正"), 1, nullptr);
     defineBoolParam(paramSet, "lens", tr("Distortion", "畸变"), 1, nullptr);
     defineBoolParam(paramSet, "vignette", tr("Vignetting", "暗角"), 1, nullptr);
+    definePercentParam(paramSet, "vignetteAmount", tr("Vignetting amount (%)", "暗角强度（%）"), 100);
     definePushButtonParam(paramSet, "info", tr("Show detected lens", "查看识别结果"), nullptr);
     defineChoiceParam(paramSet, "gamma", tr("Input gamma", "输入伽马"), 1, colorSpaceModes,
                       int(std::size(colorSpaceModes)), nullptr);
@@ -360,6 +377,7 @@ static OfxStatus actionCreateInstance(OfxImageEffectHandle effect) {
     gParamSuite->paramGetHandle(paramSet, "automatic", &data->master, nullptr);
     gParamSuite->paramGetHandle(paramSet, "lens", &data->lens, nullptr);
     gParamSuite->paramGetHandle(paramSet, "vignette", &data->vignette, nullptr);
+    gParamSuite->paramGetHandle(paramSet, "vignetteAmount", &data->vignetteAmount, nullptr);
     gParamSuite->paramGetHandle(paramSet, "gamma", &data->gamma, nullptr);
     gPropSuite->propSetPointer(effectProps, kOfxPropInstanceData, 0, data);
     return kOfxStatOK;
@@ -420,6 +438,8 @@ static RenderParams settings(OfxImageEffectHandle effect, LensCorrectorInstanceD
     gParamSuite->paramGetValue(data.lens, &lens);
     gParamSuite->paramGetValue(data.vignette, &vig);
     gParamSuite->paramGetValue(data.gamma, &gamma);
+    double amount = 100;
+    gParamSuite->paramGetValue(data.vignetteAmount, &amount);
     RenderParams p;
     if (master && (lens || vig))
         p = data.cache.get(sourcePath(effect)).params;
@@ -427,14 +447,16 @@ static RenderParams settings(OfxImageEffectHandle effect, LensCorrectorInstanceD
     p.height = h;
     p.inputTransfer = gamma;
     p.enableLens &= lens;
-    p.enableVignette &= vig;
+    p.enableVignette &= vig && amount > 0;
+    p.vignetteStrength = float(std::clamp(amount, 0., 100.) / 100.);
     p.edgeMode = 1;
     p.reconstruction = p.enableLens ? 2 : 0;
     if (p.distortionModel == 4) {
         p.coordinateScale /= std::max(1.f, .5f * std::hypot(float(w - 1), float(h - 1)));
-    } else if (p.distortionModel != 0) {
+    } else {
+        // Lensfun radii: here coordinateScale holds the crop ratio. Model 0 uses the half diagonal.
         p.vignetteNormScale = 2.f * p.coordinateScale / std::max(1.f, std::hypot(float(w - 1), float(h - 1)));
-        p.coordinateScale = std::hypot(1.5f, 1.f) * p.vignetteNormScale;
+        p.coordinateScale = p.distortionModel != 0 ? std::hypot(1.5f, 1.f) * p.vignetteNormScale : 0.f;
     }
     if (p.enableLens)
         p.imageScale = correctionmath::estimateAutoScale(p, w, h);
